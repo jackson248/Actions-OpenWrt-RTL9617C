@@ -62,12 +62,7 @@ jobs:
     # ⚠ 这里刻意「不」发 repository_dispatch。
     #
     # 原因：repository_dispatch 只能触发默认分支（main）上的 workflow，API 没有
-    # 指定 ref 的选项。而本仓库的三条分支是：
-    #   main          = 纯上游镜像 + 无插件（纯净基线）
-    #   for-zhangbin  = frpc + zerotier + homeproxy + gecoosac
-    #   for-maym      = homeproxy + tailscale-community
-    # 自动构建只可能打到 main，产出的是不带插件的固件，对你没实际用处；
-    # 反而每次上游更新都白烧一次 Actions 时长（main 一编就是 1 小时起）。
+    # 指定 ref 的选项；自动构建每次都会白烧一次 Actions 时长（一编就是 1 小时起）。
     #
     # 所以这里改成：检测到新提交 → 写 Summary + 打一条 ⚠️ warning 注解，
     # 由人工去 Actions 页面手动挑分支触发 PonWrt Builder。

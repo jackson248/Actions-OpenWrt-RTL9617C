@@ -34,23 +34,12 @@ on:
         options:
           - rtl9617c
       profile:
-        description: '机型（常用机型直接选；all=全部机型）'
+        description: '机型（本仓库已锁定为天邑 TYFZA1 2.5G ASIC）'
         required: true
-        default: 'youhua_pt1500_h10_2p5g'
+        default: 'tianyi_tyfza1_2p5g_asic'
         type: choice
         options:
-          # ---- rtl9617c（lyq1996 / crysister 两源码都支持）----
-          - youhua_pt1500_h10_2p5g
-          - youhua_pt1500_h01_2p5g
-          - youhua_pt1570_h10_cu_2p5g
-          - tianyi_tyfza1_2p5g
-          - tianyi_tyfca1_2p5g
-          - youhua_pt1570_r10_4ge
-          - tianyi_tyfza1_4ge
           - tianyi_tyfza1_2p5g_asic
-          - tianyi_tyfza1_4ge_asic
-          # ---- 全部 ----
-          - all
       profile_custom:
         description: '机型（自定义，填了则覆盖上面的选择；一般留空）'
         required: false
@@ -77,24 +66,9 @@ on:
           - 'false'
 
 # =========================================================
-# 机型表（与上面 profile 下拉的 options 一一对应，改机型时两处一起改）
-#
-#   rtl9617c/generic —— lyq1996 / crysister 两源码都支持（9 个）:
-#     youhua_pt1500_h10_2p5g   （友华 PT1500-H10 2.5G，含原生 FXS 电话口）
-#     youhua_pt1500_h01_2p5g   （友华 PT1500-H01 2.5G，无电话口）
-#     youhua_pt1570_h10_cu_2p5g（友华 PT1570-H10-CU 2.5G，Wi-Fi 6 + WFO）
-#     tianyi_tyfza1_2p5g       （天邑 TYFZA1 2.5G FPGA，Wi-Fi 6 + WFO + FXS）
-#     tianyi_tyfca1_2p5g       （天邑 TYFCA1 2.5G GPON ONT / RTL9607DM，新机型）
-#     youhua_pt1570_r10_4ge    （友华 PT1570-R10 4GE，Wi-Fi 6 + WFO）
-#     tianyi_tyfza1_4ge        （天邑 TYFZA1 4GE FPGA 版）
-#     tianyi_tyfza1_2p5g_asic  （天邑 TYFZA1 2.5G ASIC / UMM1001M 版）
-#     tianyi_tyfza1_4ge_asic   （天邑 TYFZA1 4GE ASIC / UMM1001M 版）
-#
-#   说明：2026-12 上游两边机型表已对齐。旧版只有 crysister/immortalwrt 提供的
-#   4GE / ASIC 三个机型，lyq1996/refactor 已在 12-06 补齐，故不再区分源码限制。
-#
-# ⚠ 上游新增机型时，这里、profile.options 和下面的 ALLOWED 都要补，
-#   否则下拉里选不到 / 校验会被拒。
+# 机型锁定：天邑 Tianyi TYFZA1 (2.5G ASIC / UMM1001M)
+#   tianyi_tyfza1_2p5g_asic  = 10G PON + 2.5G 口 + Wi-Fi 6 WFO + FXS/H.248
+# 改机型时：profile.options、env.PROFILE 兜底值、下面 ALLOWED 三处一起改。
 # =========================================================
 
 env:
@@ -111,7 +85,7 @@ env:
 
   SOC: ${{ github.event.inputs.soc || 'rtl9617c' }}
   # 机型：下拉选择优先，profile_custom 填了则覆盖（用于 all 之外的临时机型）
-  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'youhua_pt1500_h10_2p5g' }}
+  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'tianyi_tyfza1_2p5g_asic' }}
   CONFIG_NAME: ${{ github.event.inputs.config_file || 'auto' }}
 
   UPLOAD_BIN_DIR: false
@@ -153,7 +127,7 @@ jobs:
         echo "=========================================="
         # 机型必须属于所选 SoC，否则后面 defconfig 会静默剔除 TARGET_DEVICE
         case "${SOC}" in
-          rtl9617c) ALLOWED="youhua_pt1500_h10_2p5g youhua_pt1500_h01_2p5g youhua_pt1570_h10_cu_2p5g tianyi_tyfza1_2p5g tianyi_tyfca1_2p5g youhua_pt1570_r10_4ge tianyi_tyfza1_4ge tianyi_tyfza1_2p5g_asic tianyi_tyfza1_4ge_asic all" ;;
+          rtl9617c) ALLOWED="tianyi_tyfza1_2p5g_asic" ;;
           *) echo "::error::未知 SoC: ${SOC}（只支持 rtl9617c）"; exit 1 ;;
         esac
         ok=0
@@ -439,16 +413,10 @@ jobs:
     # =========================================================
     # 校验关键包
     #
-    # 清单**按分支维护**，在 .github/required-packages.txt：
+    # 清单在 .github/required-packages.txt，按仓库维护：
     #   每行一个包名；`!name` 表示必须**不**启用；# 开头为注释。
-    #
-    # 为什么不在 workflow 里硬编码：本文件三分支共用，但插件组合不同
-    #   main          → 只有 luci-app-airoha-npu
-    #   for-zhangbin  → frpc / zerotier / homeproxy / gecoosac
-    #   for-maym      → homeproxy / tailscale(whzhni1) / curl
-    # 硬编码只能对某一个分支成立。2026-11-09 的 run 42582299806 就是惨案：
-    # for-zhangbin 被要求提供它根本没有的 luci-app-tailscale / curl / libcurl，
-    # 6 分钟就死在 defconfig 之后。
+    # 本仓库只保留 RTL9617C 原生硬件栈与基础网络组件；附加插件已全部移除，
+    # 并在清单里用 ! 前缀硬性禁止回流。
     # =========================================================
     - name: 校验关键包
       run: |
@@ -733,10 +701,8 @@ jobs:
         # ⚠ 必须限深 -maxdepth 1 且 -type f。
         #   dl/ 下除了下载的源码包，还有 go-mod-cache/ —— Go 模块解压出来的源码树，
         #   里面 internal/ util/ types/ 这类目录下大量 .go 文件只有几百字节。
-        #   不限深就会把它们全删掉，之后 Go 包（sing-box 等）报
-        #   "no required module provides package xxx"，0.58 秒就"编完"再失败。
-        #   run 42932016902 正是这么挂的：dl 缓存命中 → 恢复出完整 go-mod-cache
-        #   → 这一步把它删残 → sing-box 1.14.3 编译失败。
+        #   不限深就会把它们全删掉，之后依赖 Go 模块的包报
+        #   "no required module provides package xxx"，瞬间失败。
         find dl -maxdepth 1 -type f -size -1024c -printf '%s\t%p\n' -exec rm -f {} + || true
 
     - name: Compile the firmware
