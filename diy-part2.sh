@@ -6,11 +6,13 @@
 #
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
+#   3) 校验 MaoFan 默认主题脚本 files/etc/uci-defaults/99-luci-theme-maofan
 #
-# 本仓库原则：**除下面这两项，其余全部保持 ponwrt 上游默认**。
+# 本仓库原则：**除下面这几项，其余全部保持上游默认**。
 #   - 不改默认 LAN 地址（上游 192.168.1.1）
 #   - 不改主机名（上游 OpenWrt）
-#   - 不改主题（ponwrt 用 ImmortalWrt 的 luci feeds，默认已是 argon）
+#   - 主题固定为 MaoFan：luci-theme-maofan 由 diy-part1.sh 拉到 package/maofan，
+#     默认主题由 files/etc/uci-defaults/99-luci-theme-maofan 切换（不再编 Argon）
 #   - 不加固件版本后缀（保持上游 DISTRIB_DESCRIPTION 原样）
 #
 # 想改其中任何一项时，在对应位置显式加回改写逻辑即可。
@@ -53,6 +55,25 @@ if [ -f "$IPTV" ]; then
   fi
 else
   echo "::warning::files/www/iptv.m3u8 不存在，固件将不含 IPTV 列表"
+fi
+
+# ---------------------------------------------------------
+# 3. 校验 MaoFan 默认主题的 uci-defaults 脚本已随 files/ 带入
+#    → 固件路径：/etc/uci-defaults/99-luci-theme-maofan
+#    首次启动 / sysupgrade 后把 luci.main.mediaurlbase 设为 /luci-static/maofan
+# ---------------------------------------------------------
+THEME_DEF="files/etc/uci-defaults/99-luci-theme-maofan"
+
+if [ -f "$THEME_DEF" ]; then
+  if grep -q "luci-static/maofan" "$THEME_DEF"; then
+    echo "✅ MaoFan 默认主题脚本已带入: /etc/uci-defaults/99-luci-theme-maofan"
+  else
+    echo "::error::$THEME_DEF 内容异常（未找到 luci-static/maofan）"
+    exit 1
+  fi
+else
+  echo "::error::$THEME_DEF 不存在，固件首次启动不会切到 MaoFan 主题"
+  exit 1
 fi
 
 echo "=========================================="

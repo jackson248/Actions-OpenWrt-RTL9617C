@@ -1,6 +1,6 @@
-# Actions-OpenWrt-RTL9617C（天邑 TYFZA1 2.5G ASIC 精简版）
+# Actions-OpenWrt-RTL9617C（天邑 TYFZA1 2.5G ASIC · MaoFan 主题版）
 
-用 GitHub Actions 在线编译 **Realtek RTL9617C（Taurus）** 10G-PON 光猫的原生 OpenWrt 固件（Linux 6.18），机型锁定为 **`tianyi_tyfza1_2p5g_asic`（天邑 TYFZA1 2.5G ASIC / UMM1001M）**，并已**全部移除附加插件**，只保留 RTL9617C 原生硬件栈、中文 LuCI 与基础网络组件。
+用 GitHub Actions 在线编译 **Realtek RTL9617C（Taurus）** 10G-PON 光猫的原生 OpenWrt 固件（Linux 6.18），机型锁定为 **`tianyi_tyfza1_2p5g_asic`（天邑 TYFZA1 2.5G ASIC / UMM1001M）**。固件使用 **MaoFan（猫点饭）主题与家庭网络仪表盘**，并保留 **UPnP、FTTR 套件、IPK/APK 安装器、filebrowser** 四个附加插件。
 
 本仓库 fork 自 [`dhxdltx/Actions-OpenWrt-RTL9617C`](https://github.com/dhxdltx/Actions-OpenWrt-RTL9617C)，源码、feeds 与机型定义来自上游 [`lyq1996/rtl9617c-openwrt`](https://github.com/lyq1996/rtl9617c-openwrt)（默认分支 `refactor`，已内置 [`crysister/rtl9617c-packages`](https://github.com/crysister/rtl9617c-packages) 聚合源），同时兼容切换至 [`crysister/rtl9617c-immortalwrt`](https://github.com/crysister/rtl9617c-immortalwrt)。
 
@@ -54,7 +54,29 @@
 
 ## 固件内容
 
-### 保留（RTL9617C 原生硬件栈 + 基础组件）
+### 1. 主题与仪表盘：MaoFan（替代 Argon）
+
+来源 [`huladabang/luci-theme-maofan`](https://github.com/huladabang/luci-theme-maofan)，在 `diy-part1.sh` 中固定拉取 **`v1.3.0`** 并拷入 `package/maofan/`，共 4 个包：
+
+- `luci-theme-maofan`：现代极简主题外壳（跟随系统深浅色 / 桌面折叠图标栏 / 全屏随机必应 4K 壁纸 + 毛玻璃登录页 / 全面统一 LuCI 原生二级页面）
+- `luci-app-maofan`：家庭网络仪表盘（实时 KPI、SVG 连接流向关系图、实时连接明细、终端详情抽屉与静态 IP 分配、RFC 5780 STUN NAT 探测、流量趋势、配置备份恢复与在线升级）
+- `maofan-data`：纯 ucode `maofan-collector` 后台采集守护进程（`/tmp` 内存盘、低频落盘）
+- `maofan-stun`：纯 C 静态 STUN 探测工具（`/usr/libexec/maofan-stun`）
+
+默认主题由 `files/etc/uci-defaults/99-luci-theme-maofan` 在首次启动 / sysupgrade 后自动设为 `/luci-static/maofan`；不再编译 `luci-theme-argon`（`.github/required-packages.txt` 用 `!luci-theme-argon` 防止回流）。未启用 `nlbwmon`，仪表盘会自动回退到内核 `conntrack` 做单设备流量统计，零额外依赖。
+
+### 2. 保留的附加插件
+
+| 插件 | 包 | 来源 |
+|---|---|---|
+| **UPnP** | `luci-app-upnp`、`luci-i18n-upnp-zh-cn` | 官方 luci / packages feed |
+| **filebrowser** | `luci-app-filebrowser`、`luci-i18n-filebrowser-zh-cn` | 官方 luci / packages feed |
+| **FTTR 套件** | `openwrt-fttr`、`luci-app-fttr`、`kmod-tyfza1-cane-fpga`、`squashfs-tools-unsquashfs`（平台选择 `CONFIG_FTTR_PLATFORM_TIANYI_TYFZA1=y`；备用 `tyfza1-fttr-olt` 关闭） | `LazuliKao/openwrt-fttr` @ `main` + `crysister/luci-app-rtl9617c-fttr` @ `package`，以 `src-link` 注入 |
+| **IPK/APK 安装器** | `luci-app-pkg-installer`、`pkg-installer`、`pkg-installer-apk` | `dhxdltx/IPK-installer`，以 `src-git ipk_installer` 注入 |
+
+> 提示：`fengUi/PonWRT-TYFZA1-FTTR` 仅作为 `tyfza1-fttr-olt` 的备用源被 `diy-part1.sh` 拉取并裁剪其余目录；它与 `luci-app-fttr` 不能同时开启。
+
+### 3. 保留（RTL9617C 原生硬件栈 + 基础组件）
 
 - **10G-PON 原生协议栈**：`rtl9617c-pon-control`（C11 + Rust OMCI/OAM）+ `luci-app-rtl9617c-pon`（光功率 DDMI 遥测、LOID/SN 认证、CPU 调频、IPTV & 组播页）
 - **双核 800 MHz PE0/PE1 协处理器卸载**：`rtl9617c-pe-offload` + `luci-app-rtl9617c-pe`（FQ-CoDel / IPSec ESP / SRv6 / IPTV 组播硬件直发 / 闲时自动关钟省电）
@@ -64,26 +86,24 @@
 - **IPTV v2 融合套件**：`luci-app-rtl9617c-iptv-v2`（PE 0-CPU M2U 多播保活 + `rtl9617c-iptv-msd` 快速换台 / RTSP 转 HTTP 单播；`WITH_RTP2HTTPD` 已显式关闭）
 - **状态页温度挂件**：`luci-app-rtl9617c-status-temp`（来自 `rtl9617c_toys` feed）
 - **基础网络与调试组件**：硬件转发 / L2-L3 FE 流表卸载（`kmod-nf-flow`、`kmod-nft-offload`、`kmod-nft-bridge`、`kmod-nft-tproxy`）、`kmod-wireguard`、`kmod-tcp-bbr`、`kmod-sched-cake`、iptables/nftables 相关模块、`ip-full`、`curl`、`iperf3`、`ethtool`、`htop`、`mtr-nojson`、`socat`、`conntrack` 等
-- **中文 LuCI**：`luci-theme-argon` 及 base / firewall / package-manager / rtl9617c 应用中文语言包
+- **中文 LuCI**：base / firewall / package-manager / rtl9617c 应用中文语言包
 - **IPTV 列表**：随 `files/` 打入固件的 `/www/iptv.m3u8`（访问 `http://192.168.1.1/iptv.m3u8`）
+- **MaoFan 默认主题**：`/etc/uci-defaults/99-luci-theme-maofan` 将 `luci.main.mediaurlbase` 设为 `/luci-static/maofan`
 
-### 已移除（所有附加插件）
+### 4. 仍保持移除
 
-以下插件/第三方 feed 的编译内容已全部删除，且 `.github/required-packages.txt` 用 `!` 前缀硬性禁止启用，防止回流：
+以下插件未启用，`.github/required-packages.txt` 用 `!` 前缀硬性禁止启用，防止回流：
 
-| 已移除项 | 原来源 |
+| 仍移除项 | 原来源 |
 |---|---|
 | `luci-app-frpc` / `frpc` | 官方 feed 附加插件 |
 | `luci-app-zerotier` / `zerotier` | 官方 feed + `immortalwrt/luci` 稀疏拉取 |
 | `luci-app-homeproxy` / `sing-box-tiny` | 官方 feed + `immortalwrt/homeproxy` |
 | `luci-app-gecoosac` / `gecoosac` | `laipeng668/luci-app-gecoosac` |
-| `luci-app-upnp` | 官方 feed 附加插件 |
-| FTTR 套件：`openwrt-fttr` / `luci-app-fttr` / `kmod-tyfza1-cane-fpga` | `LazuliKao/openwrt-fttr` + `crysister/luci-app-rtl9617c-fttr` |
-| IPK/APK 安装器：`pkg-installer` / `luci-app-pkg-installer` | `dhxdltx/IPK-installer` |
 | `luci-app-squishybird` | `dhxdltx/luci-app-squishybird` |
-| `luci-app-filebrowser` | 官方 feed 附加插件 |
+| `luci-theme-argon` | 已替换为 MaoFan 主题 |
 
-`diy-part1.sh` 不再 clone 任何第三方 feed 或插件源码，只保留一处上游 `image/Makefile` 包名拼写修正（`conntrack-tools` → `conntrack`）。
+`diy-part1.sh` 只拉取 FTTR 所需的 3 个 feed、IPK 安装器 feed 和 MaoFan 主题源码，并保留一处上游 `image/Makefile` 包名拼写修正（`conntrack-tools` → `conntrack`）。
 
 ---
 
@@ -97,32 +117,43 @@
 | `.github/actions/build-env/action.yml` | 宿主机编译环境准备（apt 依赖 + `clang`/`lld`/`llvm` + Rust `aarch64-unknown-linux-musl` + 时区 + `/workdir`） |
 | `.github/scripts/toolchain-fingerprint.sh` | **工具链指纹算法**，两个构建 workflow 共用 |
 | `.github/required-packages.txt` | `defconfig` 后的必选包与禁装包（`!` 前缀）硬校验清单 |
-| `configs/rtl9617c.config` | RTL9617C 基准配置（原生硬件栈 + 中文 LuCI + 基础网络组件，无附加插件） |
-| `configs/release.config` | 额外网络增强包（BBR / CAKE / flow offload / WireGuard / tproxy 等），自动叠加 |
-| `diy-part1.sh` | feeds update 前只做上游 `image/Makefile` 的 `conntrack-tools` 拼写修正，不拉取任何插件 |
-| `diy-part2.sh` | 配置加载后设置默认时区 `Asia/Shanghai` 并校验 `files/www/iptv.m3u8` |
+| `configs/rtl9617c.config` | RTL9617C 基准配置（原生硬件栈 + MaoFan 主题 + UPnP / filebrowser / FTTR / IPK 安装器） |
+| `configs/release.config` | 额外网络增强包（BBR / CAKE / flow offload / WireGuard / tproxy / UPnP 等），自动叠加 |
+| `diy-part1.sh` | feeds update 前：修正 `conntrack-tools`、拉取 FTTR feed 与 IPK 安装器 feed、克隆 MaoFan 主题到 `package/maofan/` |
+| `diy-part2.sh` | 配置加载后设置默认时区 `Asia/Shanghai`，校验 `files/www/iptv.m3u8` 与 MaoFan 默认主题脚本 |
 | `files/www/iptv.m3u8` | 自定义 IPTV 直播列表，打包至固件 `/www/iptv.m3u8` |
+| `files/etc/uci-defaults/99-luci-theme-maofan` | 首次启动 / sysupgrade 后将默认 LuCI 主题设为 MaoFan |
 | `.config` | 与 `configs/rtl9617c.config` 同步的兜底配置 |
 
 ---
 
 ## 客制化与编译依赖注意点
 
-### 1. 默认值策略（`diy-part2.sh`）
+### 1. 默认值策略（`diy-part2.sh` + `files/`）
 
 | 项目 | 行为 |
 |---|---|
 | 时区 | 修改为 **Asia/Shanghai (`CST-8`)** |
+| 默认主题 | **MaoFan**（`/luci-static/maofan`），由 `99-luci-theme-maofan` 写入 `luci.main.mediaurlbase` |
 | IPTV 列表 | 校验并带入 `/www/iptv.m3u8` |
 | 默认 LAN / 主机名 / 版本号 | 保持上游默认（`192.168.1.1` / `OpenWrt`） |
 | CPU 默认频率 | 遵循上游首启脚本默认锁定 **1000 MHz**（稳定性优先，可在 LuCI 中按需调整 OPP 档位） |
 
-### 2. RTL9617C 专属宿主机工具链依赖（已在 `build-env` 自动配置）
+### 2. 主题与插件相关注意点
 
-- **Rust `cargo` + `aarch64-unknown-linux-musl`**：`rtl9617c-pon-control` 编译原生 Rust OMCI 库所需。
+- MaoFan 主题版本固定在 `diy-part1.sh` 的 `MAOFAN_TAG="v1.3.0"`，升级时改这一个变量即可；脚本会校验 4 个包的 `Makefile` 均存在，缺失直接报错退出。
+- `luci-theme-maofan` 自带 `30-luci-theme-maofan` 只注册主题不切换；`files/etc/uci-defaults/99-luci-theme-maofan` 负责设置 `luci.themes.Maofan` 与 `luci.main.mediaurlbase='/luci-static/maofan'`，sysupgrade 保留旧配置时也会重新执行并纠正为 MaoFan。
+- `files/etc/uci-defaults/99-luci-theme-maofan` 必须保持可执行（`0755`）；`diy-part2.sh` 会做存在性与内容校验。
+- MaoFan 仪表盘在未装 `nlbwmon` 时自动回退到内核 `conntrack` 统计；如需更精细统计可自行在配置中加 `CONFIG_PACKAGE_nlbwmon=y`。
+- FTTR 的 Rust 后端与 `rtl9617c-pon-control` 共用 `build-env` 里安装的 Rust 工具链（`aarch64-unknown-linux-musl`），无需额外配置。
+- `diy-part1.sh` 中如果 `package/maofan/` 已存在旧包会先清空再拷入（`rm -rf package/maofan/*`），避免版本残留。
+
+### 3. RTL9617C 专属宿主机工具链依赖（已在 `build-env` 自动配置）
+
+- **Rust `cargo` + `aarch64-unknown-linux-musl`**：`rtl9617c-pon-control`、`openwrt-fttr` 编译原生 Rust 组件所需。
 - **`clang` + `lld` + `llvm`**：`rtl9617c-wfo-firmware` 每次构建从源码实时编译 Taroko MIPS32 无线卸载固件 `pe-radio.bin` 所需。
 
-### 3. 缓存机制
+### 4. 缓存机制
 
 - **工具链缓存（`toolchain-v3-<fingerprint>`）**：缓存 `staging_dir/host`、`staging_dir/toolchain-*`、`build_dir/toolchain-*`、`build_dir/host` 四块目录，并在恢复后将戳记统一推进到未来 6 小时，确保命中后真正跳过 tools 与工具链编译（省 20~40 分钟）。
 - **下载缓存（`dl-<hash>`）**：只对 `.config` 中非注释生效行做 `LC_ALL=C sort | md5sum` 计算 key，避免 feeds 包增删导致缓存频繁失效；清理残缺文件限定在 `dl/` 顶层，避免误删 `dl/go-mod-cache/`。
@@ -134,6 +165,8 @@
 - [dhxdltx/Actions-OpenWrt-RTL9617C](https://github.com/dhxdltx/Actions-OpenWrt-RTL9617C) —— 本仓库上游模板
 - [lyq1996/rtl9617c-openwrt](https://github.com/lyq1996/rtl9617c-openwrt) —— RTL9617C 原生 Linux 6.18 OpenWrt 主树
 - [crysister/rtl9617c-packages](https://github.com/crysister/rtl9617c-packages) —— RTL9617C 全栈硬件卸载、PON/PE/QoS-v2/FXS（含 H.248 语音网关）/WFO 软件包源
+- [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan) —— MaoFan 主题与家庭网络仪表盘
+- [LazuliKao/openwrt-fttr](https://github.com/LazuliKao/openwrt-fttr)、[crysister/luci-app-rtl9617c-fttr](https://github.com/crysister/luci-app-rtl9617c-fttr)、[dhxdltx/IPK-installer](https://github.com/dhxdltx/IPK-installer) —— FTTR 套件与 IPK/APK 安装器
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) —— GitHub Actions workflow 模板
 
 ## License
