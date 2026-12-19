@@ -1,0 +1,13 @@
+#!/bin/sh
+# Vantage 主题：只注册主题，不切换默认主题（默认主题仍由 99-luci-theme-maofan 设为 MaoFan）。
+# 本文件同名覆盖 luci-theme-vantage 自带的 /etc/uci-defaults/30_luci-theme-vantage，
+# 去掉上游首次安装时把默认主题改成 /luci-static/vantage 的行为。
+# 注意：本脚本不得写 uci 的默认主题项，diy-part2.sh 会做校验。
+if [ -z "$(uci -q get luci.themes.Vantage)" ]; then
+	uci -q set luci.themes.Vantage=/luci-static/vantage && uci -q commit luci
+fi
+
+# 与上游一致：清理包管理器残留的空配置副本
+rm -f /etc/config/vantage_theme-opkg /etc/config/vantage_theme.apk-new
+
+exit 0

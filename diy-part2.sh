@@ -7,6 +7,7 @@
 #   1) 时区 Asia/Shanghai (CST-8)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
 #   3) 校验 MaoFan 默认主题脚本 files/etc/uci-defaults/99-luci-theme-maofan
+#   4) 校验 Carbon / Vantage 主题保护脚本（同名覆盖上游，只注册不切默认主题）
 #
 # 本仓库原则：**除下面这几项，其余全部保持上游默认**。
 #   - 不改默认 LAN 地址（上游 192.168.1.1）
@@ -75,6 +76,33 @@ else
   echo "::error::$THEME_DEF 不存在，固件首次启动不会切到 MaoFan 主题"
   exit 1
 fi
+
+# ---------------------------------------------------------
+# 4. 校验 Carbon / Vantage 主题保护脚本已随 files/ 带入
+#    OpenWrt 的 files/ 是 rootfs 覆盖层，会同名覆盖这两个主题包自带的
+#    /etc/uci-defaults/30_luci-theme-*，只注册主题、不修改默认主题。
+#    即使覆盖因故未生效，99-luci-theme-maofan 排在 30-* 之后也会把默认主题
+#    纠正回 MaoFan；这里再做内容与存在性校验，双保险。
+# ---------------------------------------------------------
+check_theme_guard() {
+  local f="$1" theme="$2"
+  if [ ! -f "$f" ]; then
+    echo "::error::$f 缺失，上游 30 脚本可能把默认主题切到 ${theme}"
+    exit 1
+  fi
+  if ! grep -q "luci.themes.${theme}" "$f"; then
+    echo "::error::$f 未注册主题 ${theme}"
+    exit 1
+  fi
+  if grep -q 'mediaurlbase' "$f"; then
+    echo "::error::$f 不应包含默认主题项（mediaurlbase），只允许注册主题"
+    exit 1
+  fi
+  echo "✅ ${theme} 主题保护脚本已带入: /etc/uci-defaults/$(basename "$f")（只注册、不切默认主题）"
+}
+
+check_theme_guard "files/etc/uci-defaults/30_luci-theme-carbon" "Carbon"
+check_theme_guard "files/etc/uci-defaults/30_luci-theme-vantage" "Vantage"
 
 echo "=========================================="
 echo "diy-part2.sh 完成"

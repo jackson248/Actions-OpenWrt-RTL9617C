@@ -14,12 +14,18 @@
 #       （dhxdltx/IPK-installer，src-git feed: ipk_installer）
 #     - MaoFan 主题与家庭网络仪表盘（huladabang/luci-theme-maofan @ v1.3.0，
 #       拷贝至 package/maofan/：luci-theme-maofan / luci-app-maofan / maofan-data / maofan-stun）
+#     - 代理 / 网关 / 工具 / 额外主题（参考 cheneylaw/ZWRT-Build）：
+#       Prism（fxfall/ZWRT @ next 稀疏拉取）、Lumen（xxosdev/luci-app-lumen @ v1.2.1-r9）、
+#       EasyTier（EasyTier/luci-app-easytier 额外 feed）、
+#       Vantage（anothaDev/luci-theme-vantage @ v1.4.0）、
+#       Carbon（mrjoechen/luci-theme-carbon @ v1.2.4；默认主题仍为 MaoFan）；
+#       natmap + luci-app-natmap、luci-app-ttyd 直接用上游 packages / luci feed。
 #   已移除且不再拉取：frpc / zerotier / homeproxy / gecoosac / Squishy Bird。
 
 set -euo pipefail
 
 echo "=========================================="
-echo "RTL9617C DIY part 1（FTTR / IPK 安装器 / MaoFan 主题）"
+echo "RTL9617C DIY part 1（FTTR / IPK 安装器 / MaoFan / 网关与主题扩展）"
 echo "=========================================="
 
 # ---------------------------------------------------------
@@ -157,6 +163,144 @@ rm -rf "$MAOFAN_TMP"
 echo "✅ 已就绪: package/maofan（luci-theme-maofan ${MAOFAN_TAG} 等 4 个包）"
 
 # ---------------------------------------------------------
+# 参考 cheneylaw/ZWRT-Build 编入的插件与额外主题
+#
+#   - Prism  : fxfall/ZWRT @ next 的 package/fxfall/luci-app-prism（无独立仓库，
+#              稀疏拉取只取该目录；固定 commit 保证可复现）
+#   - Lumen  : xxosdev/luci-app-lumen @ v1.2.1-r9（独立仓库，比 ZWRT 内 r6 更新）
+#   - Vantage: anothaDev/luci-theme-vantage @ v1.4.0
+#              （仓库内两个子包：luci-theme-vantage + luci-app-vantage）
+#   - Carbon : mrjoechen/luci-theme-carbon @ v1.2.4（只注册主题不切默认，
+#              默认主题保护脚本见 files/etc/uci-defaults/30_luci-theme-carbon）
+#   - EasyTier: EasyTier/luci-app-easytier 作为额外 feed（easytier + luci-app-easytier）
+#   - natmap + luci-app-natmap、luci-app-ttyd 来自上游 packages / luci feed，
+#     只需在 config 中启用，无需在此拉取源码。
+# 所有包统一放进 package/custom/（单个目录名即 LUCI_NAME，luci.mk 依赖它命名）。
+# ---------------------------------------------------------
+
+# --- Prism（fxfall/ZWRT @ next，稀疏拉取 package/fxfall/luci-app-prism） ---
+PRISM_COMMIT="60bf50b6cf4762ef1806c5169500d8d184825b3a"
+PRISM_DIR="$PKG_DIR/luci-app-prism"
+if [ -f "$PRISM_DIR/Makefile" ]; then
+  echo "已存在，跳过: $PRISM_DIR"
+else
+  PRISM_TMPROOT="$(mktemp -d)"
+  PRISM_TMP="$PRISM_TMPROOT/ZWRT"
+  mkdir -p "$PRISM_TMP"
+  echo "--- 稀疏拉取 fxfall/ZWRT@${PRISM_COMMIT:0:8} -> $PRISM_DIR ---"
+  git -C "$PRISM_TMP" init -q
+  git -C "$PRISM_TMP" remote add origin https://github.com/fxfall/ZWRT.git
+  git -C "$PRISM_TMP" config core.sparseCheckout true
+  git -C "$PRISM_TMP" sparse-checkout init --cone
+  git -C "$PRISM_TMP" sparse-checkout set package/fxfall/luci-app-prism
+  if ! git -C "$PRISM_TMP" fetch --depth 1 --filter=blob:none origin "$PRISM_COMMIT" 2>&1 | tail -3; then
+    echo "::error::Prism 源码拉取失败（fxfall/ZWRT@${PRISM_COMMIT}）"
+    rm -rf "$PRISM_TMPROOT"
+    exit 1
+  fi
+  if ! git -C "$PRISM_TMP" checkout -q FETCH_HEAD; then
+    echo "::error::Prism 源码 checkout 失败"
+    rm -rf "$PRISM_TMPROOT"
+    exit 1
+  fi
+  if [ ! -f "$PRISM_TMP/package/fxfall/luci-app-prism/Makefile" ] || [ ! -d "$PRISM_TMP/package/fxfall/luci-app-prism/src" ]; then
+    echo "::error::Prism 源码结构异常（缺少 Makefile 或 src/）"
+    rm -rf "$PRISM_TMPROOT"
+    exit 1
+  fi
+  rm -rf "$PRISM_DIR"
+  mkdir -p "$PRISM_DIR"
+  cp -r "$PRISM_TMP/package/fxfall/luci-app-prism/." "$PRISM_DIR/"
+  rm -rf "$PRISM_TMPROOT"
+  echo "✅ 已就绪: $PRISM_DIR（fxfall/ZWRT@${PRISM_COMMIT:0:8}）"
+fi
+
+# --- Lumen（xxosdev/luci-app-lumen @ v1.2.1-r9） ---
+LUMEN_TAG="v1.2.1-r9"
+LUMEN_DIR="$PKG_DIR/luci-app-lumen"
+if [ -f "$LUMEN_DIR/Makefile" ]; then
+  echo "已存在，跳过: $LUMEN_DIR"
+else
+  LUMEN_TMPROOT="$(mktemp -d)"
+  LUMEN_TMP="$LUMEN_TMPROOT/luci-app-lumen"
+  if ! clone https://github.com/xxosdev/luci-app-lumen.git "$LUMEN_TMP" "$LUMEN_TAG"; then
+    echo "::error::Lumen 源码拉取失败（xxosdev/luci-app-lumen@${LUMEN_TAG}）"
+    rm -rf "$LUMEN_TMPROOT"
+    exit 1
+  fi
+  if [ ! -f "$LUMEN_TMP/Makefile" ] || [ ! -d "$LUMEN_TMP/src" ] || [ ! -d "$LUMEN_TMP/root" ] || [ ! -d "$LUMEN_TMP/htdocs" ]; then
+    echo "::error::Lumen 源码结构异常（缺少 Makefile / src / root / htdocs）"
+    rm -rf "$LUMEN_TMPROOT"
+    exit 1
+  fi
+  rm -rf "$LUMEN_DIR"
+  mkdir -p "$LUMEN_DIR"
+  cp -r "$LUMEN_TMP/Makefile" "$LUMEN_TMP/src" "$LUMEN_TMP/root" "$LUMEN_TMP/htdocs" "$LUMEN_DIR/"
+  rm -rf "$LUMEN_TMPROOT"
+  echo "✅ 已就绪: $LUMEN_DIR（xxosdev/luci-app-lumen@${LUMEN_TAG}）"
+fi
+
+# --- Vantage（anothaDev/luci-theme-vantage @ v1.4.0：主题 + 应用两个子包） ---
+VANTAGE_TAG="v1.4.0"
+if [ -f "$PKG_DIR/luci-theme-vantage/Makefile" ] && [ -f "$PKG_DIR/luci-app-vantage/Makefile" ]; then
+  echo "已存在，跳过: $PKG_DIR/luci-theme-vantage, $PKG_DIR/luci-app-vantage"
+else
+  VANTAGE_TMPROOT="$(mktemp -d)"
+  VANTAGE_TMP="$VANTAGE_TMPROOT/luci-theme-vantage"
+  if ! clone https://github.com/anothaDev/luci-theme-vantage.git "$VANTAGE_TMP" "$VANTAGE_TAG"; then
+    echo "::error::Vantage 主题源码拉取失败（anothaDev/luci-theme-vantage@${VANTAGE_TAG}）"
+    rm -rf "$VANTAGE_TMPROOT"
+    exit 1
+  fi
+  for p in luci-theme-vantage luci-app-vantage; do
+    if [ ! -f "$VANTAGE_TMP/$p/Makefile" ]; then
+      echo "::error::Vantage 源码结构异常：缺少 $p/Makefile"
+      rm -rf "$VANTAGE_TMPROOT"
+      exit 1
+    fi
+    rm -rf "$PKG_DIR/$p"
+    mkdir -p "$PKG_DIR/$p"
+    cp -r "$VANTAGE_TMP/$p/." "$PKG_DIR/$p/"
+  done
+  rm -rf "$VANTAGE_TMPROOT"
+  echo "✅ 已就绪: $PKG_DIR/{luci-theme-vantage,luci-app-vantage}（anothaDev/luci-theme-vantage@${VANTAGE_TAG}）"
+fi
+
+# --- Carbon（mrjoechen/luci-theme-carbon @ v1.2.4，仅额外主题，不抢默认主题） ---
+CARBON_TAG="v1.2.4"
+CARBON_DIR="$PKG_DIR/luci-theme-carbon"
+if [ -f "$CARBON_DIR/Makefile" ]; then
+  echo "已存在，跳过: $CARBON_DIR"
+else
+  CARBON_TMPROOT="$(mktemp -d)"
+  CARBON_TMP="$CARBON_TMPROOT/luci-theme-carbon"
+  if ! clone https://github.com/mrjoechen/luci-theme-carbon.git "$CARBON_TMP" "$CARBON_TAG"; then
+    echo "::error::Carbon 主题源码拉取失败（mrjoechen/luci-theme-carbon@${CARBON_TAG}）"
+    rm -rf "$CARBON_TMPROOT"
+    exit 1
+  fi
+  if [ ! -f "$CARBON_TMP/Makefile" ] || [ ! -d "$CARBON_TMP/root" ] || [ ! -d "$CARBON_TMP/htdocs" ] || [ ! -d "$CARBON_TMP/po" ]; then
+    echo "::error::Carbon 主题源码结构异常（缺少 Makefile / root / htdocs / po）"
+    rm -rf "$CARBON_TMPROOT"
+    exit 1
+  fi
+  rm -rf "$CARBON_DIR"
+  mkdir -p "$CARBON_DIR"
+  cp -r "$CARBON_TMP/Makefile" "$CARBON_TMP/root" "$CARBON_TMP/htdocs" "$CARBON_TMP/po" "$CARBON_DIR/"
+  rm -rf "$CARBON_TMPROOT"
+  echo "✅ 已就绪: $CARBON_DIR（mrjoechen/luci-theme-carbon@${CARBON_TAG}）"
+fi
+
+# --- EasyTier 额外 feed（EasyTier/luci-app-easytier） ---
+# 顶层含 easytier / luci-app-easytier / easytier-noweb；feed 名只能用 \w。
+# 锁定 commit（当前 version.mk 为 2.7.0），避免上游 main 漂移。
+EASYTIER_COMMIT="9c51d3f8d2bfcefd039f2ff2354c6a7674293a06"
+if ! grep -q 'src-git easytier ' feeds.conf.default; then
+  echo "src-git easytier https://github.com/EasyTier/luci-app-easytier.git^${EASYTIER_COMMIT}" >> feeds.conf.default
+  echo "✅ 已追加 EasyTier feed: easytier @ ${EASYTIER_COMMIT:0:8}"
+fi
+
+# ---------------------------------------------------------
 # 校验：默认开启的第三方包必须拉到 / 已就绪，否则 defconfig 会静默剔除
 # ---------------------------------------------------------
 for d in "$FTTR_CORE_FEED/fttr" "$FTTR_CORE_FEED/tyfza1-cane-fpga"; do
@@ -171,6 +315,29 @@ for d in luci-theme-maofan luci-app-maofan maofan-data maofan-stun; do
     exit 1
   fi
 done
+
+# 参考 ZWRT-Build 新增的第三方包：Makefile 与关键源码文件必须存在
+for d in luci-app-prism luci-app-lumen luci-theme-vantage luci-app-vantage luci-theme-carbon; do
+  if [ ! -f "$PKG_DIR/$d/Makefile" ]; then
+    echo "::error::$PKG_DIR/$d/Makefile 缺失，config 里对应 =y 会被 defconfig 静默剔除"
+    exit 1
+  fi
+done
+for f in \
+  "$PKG_DIR/luci-app-prism/src/prism-mem.c" \
+  "$PKG_DIR/luci-app-lumen/src/lumend.c" \
+  "$PKG_DIR/luci-theme-vantage/htdocs/luci-static/vantage" \
+  "$PKG_DIR/luci-app-vantage/htdocs/luci-static/resources/view/vantage/overview.js" \
+  "$PKG_DIR/luci-theme-carbon/htdocs/luci-static/carbon"; do
+  if [ ! -e "$f" ]; then
+    echo "::error::关键文件缺失: $f"
+    exit 1
+  fi
+done
+if ! grep -q 'src-git easytier ' feeds.conf.default; then
+  echo "::error::feeds.conf.default 缺少 easytier feed，easytier / luci-app-easytier 会被 defconfig 剔除"
+  exit 1
+fi
 
 echo "=========================================="
 echo "diy-part1.sh 完成"

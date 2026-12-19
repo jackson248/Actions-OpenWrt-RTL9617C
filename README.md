@@ -1,6 +1,6 @@
 # Actions-OpenWrt-RTL9617C（天邑 TYFZA1 2.5G ASIC · MaoFan 主题版）
 
-用 GitHub Actions 在线编译 **Realtek RTL9617C（Taurus）** 10G-PON 光猫的原生 OpenWrt 固件（Linux 6.18），机型锁定为 **`tianyi_tyfza1_2p5g_asic`（天邑 TYFZA1 2.5G ASIC / UMM1001M）**。固件使用 **MaoFan（猫点饭）主题与家庭网络仪表盘**，并保留 **UPnP、FTTR 套件、IPK/APK 安装器、filebrowser** 四个附加插件。
+用 GitHub Actions 在线编译 **Realtek RTL9617C（Taurus）** 10G-PON 光猫的原生 OpenWrt 固件（Linux 6.18），机型锁定为 **`tianyi_tyfza1_2p5g_asic`（天邑 TYFZA1 2.5G ASIC / UMM1001M）**。固件使用 **MaoFan（猫点饭）主题与家庭网络仪表盘**，保留 **UPnP、FTTR 套件、IPK/APK 安装器、filebrowser** 四个附加插件，并参考 [`cheneylaw/ZWRT-Build`](https://github.com/cheneylaw/ZWRT-Build) 编入 **Prism / Lumen / EasyTier（代理网关）、natmap（端口映射）、ttyd（Web 终端）** 以及 **Vantage、Carbon 两个可选主题**（默认主题仍为 MaoFan）。
 
 本仓库 fork 自 [`dhxdltx/Actions-OpenWrt-RTL9617C`](https://github.com/dhxdltx/Actions-OpenWrt-RTL9617C)，源码、feeds 与机型定义来自上游 [`lyq1996/rtl9617c-openwrt`](https://github.com/lyq1996/rtl9617c-openwrt)（默认分支 `refactor`，已内置 [`crysister/rtl9617c-packages`](https://github.com/crysister/rtl9617c-packages) 聚合源），同时兼容切换至 [`crysister/rtl9617c-immortalwrt`](https://github.com/crysister/rtl9617c-immortalwrt)。
 
@@ -76,6 +76,34 @@
 
 > 提示：`fengUi/PonWRT-TYFZA1-FTTR` 仅作为 `tyfza1-fttr-olt` 的备用源被 `diy-part1.sh` 拉取并裁剪其余目录；它与 `luci-app-fttr` 不能同时开启。
 
+### 2.1 代理 / 网关 / 端口映射 / Web 终端（参考 `cheneylaw/ZWRT-Build`）
+
+| 插件 | 包 | 来源与依赖说明 |
+|---|---|---|
+| **Prism**（轻量透明代理与 NPU TUN 控制器） | `luci-app-prism`、`unzip` | `fxfall/ZWRT @ next` 的 `package/fxfall/luci-app-prism`（无独立仓库，`diy-part1.sh` 稀疏拉取并锁定 commit `60bf50b6`）；依赖 `ucode` / `ucode-mod-fs`、`kmod-nft-core` / `kmod-nft-tproxy` / `kmod-nft-socket`、`nftables-json`、`ip-full`、`ca-bundle`、`uclient-fetch`，并自动选 `kmod-tun`（RTL9617C 非 ZTE 平台，`TARGET_zte=n`）。`unzip` 用于上传 zip 内核 / WebUI 解压（busybox 默认不带 `unzip`） |
+| **Lumen**（纯 C 轻量网关） | `luci-app-lumen` | `xxosdev/luci-app-lumen @ v1.2.1-r9`（独立仓库，比 ZWRT 内置 r6 更新）；依赖 `libopenssl` / `libuci` / `libjson-c` / `nftables-json` / `ca-bundle` / `ucode-mod-fs,uci,ubus`，均由 RTL9617C 源码树提供 |
+| **EasyTier** | `easytier`、`luci-app-easytier` | 额外 feed `src-git easytier https://github.com/EasyTier/luci-app-easytier.git^9c51d3f8`（2.7.0）；预编译 aarch64 二进制 + Lua 旧式 LuCI（需 `kmod-tun`、`luci-compat`、`luci-lua-runtime`、`ucode-mod-lua`，本配置已启用）；`easytier-noweb` 互斥未启用 |
+| **natmap**（全锥型 NAT 端口映射） | `natmap`、`luci-app-natmap`、`luci-i18n-natmap-zh-cn` | 上游官方 `packages` / `luci` feed，无需额外源码 |
+| **ttyd**（Web 终端） | `ttyd`、`luci-app-ttyd`、`luci-i18n-ttyd-zh-cn` | 上游官方 `luci` / `packages` feed，`ttyd` 由 `luci-app-ttyd` 依赖自动带入（`libcap` / `libopenssl` / `libjson-c` / `libuv` / `zlib` / `libwebsockets-full`） |
+
+> 注意：Prism 与 Lumen 都是「透明代理 / 网关」类应用，均会在 `/usr/share/nftables.d/chain-pre/` 下挂自身 nft 片段（文件名不同：`95-prism.nft` / `96-lumen.nft`，可共存），但建议按需只启用其中一个，避免两套网关规则同时接管流量。Prism 默认 UCI `enabled=0`；Lumen 默认 `enabled=1`，但镜像构建阶段不会执行包的 postinst，服务仍需在 LuCI「服务」里确认启动/设为开机自启后再使用。Prism 在 RTL9617C 上探测不到 ZTE NPU 时会打印告警并自动回退到普通 TUN + nftables，属预期行为。
+
+### 2.2 额外主题：Vantage / Carbon（仅编入可选，默认仍为 MaoFan）
+
+| 主题 | 包 | 来源与说明 |
+|---|---|---|
+| **Vantage** | `luci-theme-vantage`、`luci-app-vantage`、中文包 | `anothaDev/luci-theme-vantage @ v1.4.0`（同仓库两个子包）；应用依赖 `rpcd-mod-iwinfo` / `rpcd-mod-ucode` / `ucode-mod-rtnl` / `ucode-mod-nl80211`，自动带入 |
+| **Carbon**（毛玻璃风格） | `luci-theme-carbon`、`luci-i18n-carbon-zh-cn`、`ucode-mod-rtnl` | `mrjoechen/luci-theme-carbon @ v1.2.4`；Makefile 依赖 `flock`（RTL9617C 源码树 `util-linux` 提供）、`curl`、`ca-bundle`；其系统拓扑页 `luci.carbon_topology` 还用到 `ucode-mod-rtnl`（Carbon 未声明，本配置显式启用） |
+
+**默认主题保护**：上游 `luci-theme-carbon` 与 `luci-theme-vantage` 自带的 `30_luci-theme-carbon` / `30_luci-theme-vantage` 会在首次安装时把 `luci.main.mediaurlbase` 切到自己。本仓库在 `files/etc/uci-defaults/` 放置**同名覆盖脚本**：
+
+- `files/etc/uci-defaults/30_luci-theme-carbon`：只注册 `luci.themes.Carbon` 并初始化 `/etc/config/carbon`，不改默认主题；
+- `files/etc/uci-defaults/30_luci-theme-vantage`：只注册 `luci.themes.Vantage` 并清理 `-opkg` / `.apk-new` 残留，不改默认主题。
+
+OpenWrt 的 `files/` 是 rootfs 覆盖层（在 apk/opkg 安装完所有包之后覆盖），因此会替换掉包内同名脚本；同时 `99-luci-theme-maofan` 按字典序排在 `30-*` 之后，即使覆盖失效也会把默认主题纠正回 `/luci-static/maofan`。`diy-part2.sh` 会校验这两个保护脚本存在、注册了对应主题且不含 `mediaurlbase`。
+
+> 菜单覆盖说明：`luci-app-maofan` 的 `zzz-luci-app-maofan.json` 与 `luci-app-vantage` 的 `zz-luci-app-vantage.json` 都注册了 `admin/dashboard`。LuCI 按 `menu.d/*.json` 字典序加载、后加载覆盖先加载，`zzz-` 排在 `zz-` 之后，所以**主页仪表盘始终是 MaoFan 仪表盘**；Vantage 应用另外提供的 `admin/network/firewall/overview`（防火墙「概览」）不受影响。切换到 Vantage 主题后界面外壳变为 Vantage 风格，而主页仍显示 MaoFan 仪表盘视图（Vantage 自带的 `overview.js` 检测到当前不是 Vantage 主题时会自动跳转，不会与 MaoFan 抢主页）。
+
 ### 3. 保留（RTL9617C 原生硬件栈 + 基础组件）
 
 - **10G-PON 原生协议栈**：`rtl9617c-pon-control`（C11 + Rust OMCI/OAM）+ `luci-app-rtl9617c-pon`（光功率 DDMI 遥测、LOID/SN 认证、CPU 调频、IPTV & 组播页）
@@ -103,7 +131,7 @@
 | `luci-app-squishybird` | `dhxdltx/luci-app-squishybird` |
 | `luci-theme-argon` | 已替换为 MaoFan 主题 |
 
-`diy-part1.sh` 只拉取 FTTR 所需的 3 个 feed、IPK 安装器 feed 和 MaoFan 主题源码，并保留一处上游 `image/Makefile` 包名拼写修正（`conntrack-tools` → `conntrack`）。
+`diy-part1.sh` 拉取 FTTR 所需的 3 个 feed、IPK 安装器 feed、EasyTier 额外 feed，以及 MaoFan 主题源码（`package/maofan/`）和 Prism / Lumen / Vantage / Carbon 源码（`package/custom/`），并保留一处上游 `image/Makefile` 包名拼写修正（`conntrack-tools` → `conntrack`）。
 
 ---
 
@@ -117,12 +145,14 @@
 | `.github/actions/build-env/action.yml` | 宿主机编译环境准备（apt 依赖 + `clang`/`lld`/`llvm` + Rust `aarch64-unknown-linux-musl` + 时区 + `/workdir`） |
 | `.github/scripts/toolchain-fingerprint.sh` | **工具链指纹算法**，两个构建 workflow 共用 |
 | `.github/required-packages.txt` | `defconfig` 后的必选包与禁装包（`!` 前缀）硬校验清单 |
-| `configs/rtl9617c.config` | RTL9617C 基准配置（原生硬件栈 + MaoFan 主题 + UPnP / filebrowser / FTTR / IPK 安装器） |
+| `configs/rtl9617c.config` | RTL9617C 基准配置（原生硬件栈 + MaoFan 默认主题 + UPnP / filebrowser / FTTR / IPK 安装器 + Prism / Lumen / EasyTier / natmap / ttyd + Vantage / Carbon 可选主题） |
 | `configs/release.config` | 额外网络增强包（BBR / CAKE / flow offload / WireGuard / tproxy / UPnP 等），自动叠加 |
-| `diy-part1.sh` | feeds update 前：修正 `conntrack-tools`、拉取 FTTR feed 与 IPK 安装器 feed、克隆 MaoFan 主题到 `package/maofan/` |
-| `diy-part2.sh` | 配置加载后设置默认时区 `Asia/Shanghai`，校验 `files/www/iptv.m3u8` 与 MaoFan 默认主题脚本 |
+| `diy-part1.sh` | feeds update 前：修正 `conntrack-tools`、拉取 FTTR / IPK 安装器 / EasyTier feed，克隆 MaoFan 主题到 `package/maofan/`，拉取 Prism / Lumen / Vantage / Carbon 到 `package/custom/` |
+| `diy-part2.sh` | 配置加载后设置默认时区 `Asia/Shanghai`，校验 `files/www/iptv.m3u8`、MaoFan 默认主题脚本与 Carbon / Vantage 主题保护脚本 |
 | `files/www/iptv.m3u8` | 自定义 IPTV 直播列表，打包至固件 `/www/iptv.m3u8` |
 | `files/etc/uci-defaults/99-luci-theme-maofan` | 首次启动 / sysupgrade 后将默认 LuCI 主题设为 MaoFan |
+| `files/etc/uci-defaults/30_luci-theme-carbon` | 同名覆盖 Carbon 自带脚本：只注册主题，不改默认主题 |
+| `files/etc/uci-defaults/30_luci-theme-vantage` | 同名覆盖 Vantage 自带脚本：只注册主题，不改默认主题 |
 | `.config` | 与 `configs/rtl9617c.config` 同步的兜底配置 |
 
 ---
@@ -147,6 +177,12 @@
 - MaoFan 仪表盘在未装 `nlbwmon` 时自动回退到内核 `conntrack` 统计；如需更精细统计可自行在配置中加 `CONFIG_PACKAGE_nlbwmon=y`。
 - FTTR 的 Rust 后端与 `rtl9617c-pon-control` 共用 `build-env` 里安装的 Rust 工具链（`aarch64-unknown-linux-musl`），无需额外配置。
 - `diy-part1.sh` 中如果 `package/maofan/` 已存在旧包会先清空再拷入（`rm -rf package/maofan/*`），避免版本残留。
+- 版本锁定变量：`MAOFAN_TAG`（MaoFan）、`PRISM_COMMIT`（Prism，`fxfall/ZWRT` 固定 commit）、`LUMEN_TAG`（`v1.2.1-r9`）、`VANTAGE_TAG`（`v1.4.0`）、`CARBON_TAG`（`v1.2.4`）、`EASYTIER_COMMIT`（`9c51d3f8`），升级时只改对应变量即可。
+- `diy-part1.sh` 会校验 `package/custom/` 下 5 个包的 `Makefile` 与关键源码文件、`feeds.conf.default` 含 `easytier` feed；缺失会直接 `exit 1`，避免 `defconfig` 静默剔除后编出缺包的固件。
+- EasyTier 默认带 `easytier-web` 控制台（`CONFIG_EASYTIER_INCLUDE_WEBCONSOLE=y`，约 9 MB）；要省空间可在 `configs/rtl9617c.config` 把它改为 `# CONFIG_EASYTIER_INCLUDE_WEBCONSOLE is not set`。`easytier-noweb` 与 `easytier` 装同一批二进制、互斥，已在 `required-packages.txt` 用 `!easytier-noweb` 禁止。
+- Prism 在非 ZTE 平台会告警「未检测到 NPU」并回退普通 TUN + nftables；这是 `prism-ctl` 的 graceful fallback，不影响透明代理主功能。`luci-app-prism` 的 zip 上传功能依赖本配置额外启用的 `unzip`。
+- Vantage / Carbon 主题只注册、不切默认主题：`files/etc/uci-defaults/30_luci-theme-carbon` 与 `30_luci-theme-vantage` 同名覆盖上游脚本，最终默认主题仍由 `99-luci-theme-maofan` 锁定 `MaoFan`；`diy-part2.sh` 会校验保护脚本存在、注册对应主题且不含 `mediaurlbase`。
+- 菜单优先级：`zzz-luci-app-maofan.json` 晚于 `zz-luci-app-vantage.json` 加载，`admin/dashboard` 始终指向 MaoFan 仪表盘；Vantage 主题切换后只改变界面外壳，其 `admin/network/firewall/overview`（防火墙概览）照常可用。
 
 ### 3. RTL9617C 专属宿主机工具链依赖（已在 `build-env` 自动配置）
 
@@ -166,6 +202,9 @@
 - [lyq1996/rtl9617c-openwrt](https://github.com/lyq1996/rtl9617c-openwrt) —— RTL9617C 原生 Linux 6.18 OpenWrt 主树
 - [crysister/rtl9617c-packages](https://github.com/crysister/rtl9617c-packages) —— RTL9617C 全栈硬件卸载、PON/PE/QoS-v2/FXS（含 H.248 语音网关）/WFO 软件包源
 - [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan) —— MaoFan 主题与家庭网络仪表盘
+- [cheneylaw/ZWRT-Build](https://github.com/cheneylaw/ZWRT-Build) —— 插件组合与主题默认保护方案参考
+- [fxfall/ZWRT](https://github.com/fxfall/ZWRT)、[xxosdev/luci-app-lumen](https://github.com/xxosdev/luci-app-lumen)、[EasyTier/luci-app-easytier](https://github.com/EasyTier/luci-app-easytier) —— Prism、Lumen、EasyTier 源码来源
+- [anothaDev/luci-theme-vantage](https://github.com/anothaDev/luci-theme-vantage)、[mrjoechen/luci-theme-carbon](https://github.com/mrjoechen/luci-theme-carbon) —— Vantage、Carbon 主题
 - [LazuliKao/openwrt-fttr](https://github.com/LazuliKao/openwrt-fttr)、[crysister/luci-app-rtl9617c-fttr](https://github.com/crysister/luci-app-rtl9617c-fttr)、[dhxdltx/IPK-installer](https://github.com/dhxdltx/IPK-installer) —— FTTR 套件与 IPK/APK 安装器
 - [P3TERX/Actions-OpenWrt](https://github.com/P3TERX/Actions-OpenWrt) —— GitHub Actions workflow 模板
 

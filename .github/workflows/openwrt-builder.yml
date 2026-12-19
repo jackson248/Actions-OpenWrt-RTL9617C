@@ -415,8 +415,10 @@ jobs:
     #
     # 清单在 .github/required-packages.txt，按仓库维护：
     #   每行一个包名；`!name` 表示必须**不**启用；# 开头为注释。
-    # 本仓库保留 RTL9617C 原生硬件栈 + MaoFan 主题 + UPnP / filebrowser /
-    # FTTR / IPK-APK 安装器；frpc / zerotier / homeproxy / gecoosac / Squishy Bird
+    # 本仓库保留 RTL9617C 原生硬件栈 + MaoFan 默认主题 + UPnP / filebrowser /
+    # FTTR / IPK-APK 安装器，并参考 cheneylaw/ZWRT-Build 编入 Prism / Lumen /
+    # EasyTier / natmap / ttyd 与 Vantage / Carbon 可选主题；
+    # frpc / zerotier / homeproxy / gecoosac / Squishy Bird / Argon / easytier-noweb
     # 仍移除，并在清单里用 ! 前缀硬性禁止回流。
     # =========================================================
     - name: 校验关键包

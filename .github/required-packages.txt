@@ -2,7 +2,9 @@
 #
 # 机型：天邑 TYFZA1 (2.5G ASIC) — tianyi_tyfza1_2p5g_asic
 # 保留的附加插件：UPnP / filebrowser / FTTR 套件 / IPK-APK 安装器；
-# 主题：MaoFan（luci-theme-maofan + luci-app-maofan + maofan-data + maofan-stun）。
+# 参考 cheneylaw/ZWRT-Build 编入：Prism / Lumen / EasyTier / natmap / ttyd，
+# 以及 Vantage、Carbon 两个可选主题；
+# 主题：MaoFan（luci-theme-maofan + luci-app-maofan + maofan-data + maofan-stun）为默认。
 # 仍移除并在下方以 ! 前缀硬性禁止回流：frpc / zerotier / homeproxy /
 # gecoosac / Squishy Bird / tailscale / argon。
 #
@@ -86,6 +88,50 @@ squashfs-tools-unsquashfs
 pkg-installer-apk
 pkg-installer
 luci-app-pkg-installer
+
+# ---------------------------------------------------------------
+# 参考 cheneylaw/ZWRT-Build 编入的插件与额外主题（2026-12-19）
+# ---------------------------------------------------------------
+# 代理 / 网关
+#   Prism : fxfall/ZWRT @ next（package/fxfall/luci-app-prism，稀疏拉取）
+#   Lumen : xxosdev/luci-app-lumen @ v1.2.1-r9
+#   EasyTier : EasyTier/luci-app-easytier 额外 feed（easytier + luci-app-easytier）
+luci-app-prism
+unzip
+luci-app-lumen
+easytier
+luci-app-easytier
+luci-i18n-easytier-zh-cn
+!easytier-noweb
+
+# 端口映射 / Web 终端（官方 packages / luci feed）
+natmap
+luci-app-natmap
+luci-i18n-natmap-zh-cn
+ttyd
+luci-app-ttyd
+luci-i18n-ttyd-zh-cn
+
+# 额外主题（仅编入可选，默认主题仍为 MaoFan，由 99-luci-theme-maofan 锁定）
+luci-theme-vantage
+luci-app-vantage
+luci-i18n-vantage-zh-cn
+luci-i18n-vantage-theme-zh-cn
+luci-theme-carbon
+luci-i18n-carbon-zh-cn
+
+# 新插件的关键运行库 / 内核模块 / rpcd 与 ucode 模块（由依赖自动选中，这里校验完整性）
+kmod-nft-core
+libopenssl
+libuci
+libjson-c
+flock
+# Vantage 防火墙「概览」菜单挂载点（由 luci 元包 → luci-light 拉取）
+luci-app-firewall
+rpcd-mod-iwinfo
+rpcd-mod-ucode
+ucode-mod-rtnl
+ucode-mod-nl80211
 
 # ---------------------------------------------------------------
 # 以下包从基准配置自动合并（2026-12-06）
