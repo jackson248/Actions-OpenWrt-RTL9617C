@@ -4,6 +4,8 @@
 # 保留的附加插件：UPnP / filebrowser / FTTR 套件 / IPK-APK 安装器；
 # 参考 cheneylaw/ZWRT-Build 编入：Prism / Lumen / EasyTier / natmap / ttyd，
 # 以及 Vantage、Carbon 两个可选主题；
+# 参考 yangyhua/rtl9617c-immortalwrt-ci 编入：mosDNS（luci-app-mosdns）、
+# 终端流量统计（luci-app-rtl9617c-client-stats）；
 # 主题：MaoFan（luci-theme-maofan + luci-app-maofan + maofan-data + maofan-stun）为默认。
 # 仍移除并在下方以 ! 前缀硬性禁止回流：frpc / zerotier / homeproxy /
 # gecoosac / Squishy Bird / tailscale / argon。
@@ -238,3 +240,28 @@ rtl9617c-iptv-msd
 # 状态页温度挂件（rtl9617c_toys feed）
 # ---------------------------------------------------------------
 luci-app-rtl9617c-status-temp
+
+# ---------------------------------------------------------------
+# 参考 yangyhua/rtl9617c-immortalwrt-ci 编入的插件（2026-12-22）
+# ---------------------------------------------------------------
+# mosDNS：sbwml/luci-app-mosdns @ v5（锁定 commit a8a6caff，拆为 mosdns /
+# luci-app-mosdns / geo2txt 三个本地包）；geo 数据用官方 packages feed 的
+# v2ray-geodata（提供 v2ray-geoip / v2ray-geosite），不替换 golang feed。
+mosdns
+luci-app-mosdns
+luci-i18n-mosdns-zh-cn
+geo2txt
+v2ray-geoip
+v2ray-geosite
+
+# 终端流量统计（rtl9617c_toys feed，硬件 hostpol 计数器）
+luci-app-rtl9617c-client-stats
+luci-i18n-rtl9617c-client-stats-zh-cn
+
+# mosDNS / client-stats 关键运行依赖（由包依赖自动选中，这里校验完整性）
+ucode
+ucode-mod-fs
+ucode-mod-uci
+ucode-mod-ubus
+uclient-fetch
+luci-mod-status

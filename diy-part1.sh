@@ -20,6 +20,10 @@
 #       Vantage（anothaDev/luci-theme-vantage @ v1.4.0）、
 #       Carbon（mrjoechen/luci-theme-carbon @ v1.2.4；默认主题仍为 MaoFan）；
 #       natmap + luci-app-natmap、luci-app-ttyd 直接用上游 packages / luci feed。
+#     - mosDNS 与终端流量统计（参考 yangyhua/rtl9617c-immortalwrt-ci）：
+#       mosdns + luci-app-mosdns + geo2txt（sbwml/luci-app-mosdns @ v5，锁定 commit，
+#       拆分包拷入 package/custom/），geo 数据沿用官方 packages feed 的 v2ray-geodata；
+#       luci-app-rtl9617c-client-stats 来自上游 rtl9617c_toys feed，无需额外拉取。
 #   已移除且不再拉取：frpc / zerotier / homeproxy / gecoosac / Squishy Bird。
 
 set -euo pipefail
@@ -300,6 +304,57 @@ if ! grep -q 'src-git easytier ' feeds.conf.default; then
   echo "✅ 已追加 EasyTier feed: easytier @ ${EASYTIER_COMMIT:0:8}"
 fi
 
+# --- mosDNS 三件套（sbwml/luci-app-mosdns @ v5，锁定 commit） ---
+# 参考 yangyhua/rtl9617c-immortalwrt-ci 的接法：仓库为混合布局，含
+#   mosdns/（Go 核心，5.3.4）· luci-app-mosdns/（界面，1.7.15）· geo2txt/（geo 解包工具）
+# feed 扫描器无法整体索引，故稀疏拉取后按子目录拆到 package/custom/<包名>/。
+# 与参考仓库的两点差异（本仓库官方 feeds 已满足，无需照搬）：
+#   1) 官方 packages feed 自带 golang 1.27（满足 mosdns 5.3.4 的 go>=1.24.9），
+#      不替换 golang feed；2) geoip/geosite 直接沿用官方 packages feed 的 v2ray-geodata
+#      （提供 v2ray-geoip / v2ray-geosite 两包），不克隆 sbwml/v2ray-geodata，
+#      避免同名包冲突，也不需要删除 feeds/packages/net/v2ray-geodata。
+MOSDNS_COMMIT="a8a6caffe04167dbb17407a63463eb4ce7243873"
+if [ -f "$PKG_DIR/mosdns/Makefile" ] && [ -f "$PKG_DIR/luci-app-mosdns/Makefile" ] && [ -f "$PKG_DIR/geo2txt/Makefile" ]; then
+  echo "已存在，跳过: $PKG_DIR/{mosdns,luci-app-mosdns,geo2txt}"
+else
+  MOSDNS_TMPROOT="$(mktemp -d)"
+  MOSDNS_TMP="$MOSDNS_TMPROOT/luci-app-mosdns"
+  mkdir -p "$MOSDNS_TMP"
+  echo "--- 稀疏拉取 sbwml/luci-app-mosdns@${MOSDNS_COMMIT:0:8} -> $PKG_DIR/{mosdns,luci-app-mosdns,geo2txt} ---"
+  git -C "$MOSDNS_TMP" init -q
+  git -C "$MOSDNS_TMP" remote add origin https://github.com/sbwml/luci-app-mosdns.git
+  git -C "$MOSDNS_TMP" config core.sparseCheckout true
+  git -C "$MOSDNS_TMP" sparse-checkout init --cone
+  git -C "$MOSDNS_TMP" sparse-checkout set mosdns luci-app-mosdns geo2txt
+  if ! git -C "$MOSDNS_TMP" fetch --depth 1 --filter=blob:none origin "$MOSDNS_COMMIT" 2>&1 | tail -3; then
+    echo "::error::mosDNS 源码拉取失败（sbwml/luci-app-mosdns@${MOSDNS_COMMIT}）"
+    rm -rf "$MOSDNS_TMPROOT"
+    exit 1
+  fi
+  if ! git -C "$MOSDNS_TMP" checkout -q FETCH_HEAD; then
+    echo "::error::mosDNS 源码 checkout 失败"
+    rm -rf "$MOSDNS_TMPROOT"
+    exit 1
+  fi
+  for p in mosdns luci-app-mosdns geo2txt; do
+    if [ ! -f "$MOSDNS_TMP/$p/Makefile" ]; then
+      echo "::error::mosDNS 源码结构异常：缺少 $p/Makefile"
+      rm -rf "$MOSDNS_TMPROOT"
+      exit 1
+    fi
+    rm -rf "$PKG_DIR/$p"
+    mkdir -p "$PKG_DIR/$p"
+    cp -r "$MOSDNS_TMP/$p/." "$PKG_DIR/$p/"
+  done
+  rm -rf "$MOSDNS_TMPROOT"
+  echo "✅ 已就绪: $PKG_DIR/{mosdns,luci-app-mosdns,geo2txt}（sbwml/luci-app-mosdns@${MOSDNS_COMMIT:0:8}）"
+fi
+
+# --- 终端流量统计（luci-app-rtl9617c-client-stats）---
+# 来自上游 rtl9617c_toys feed（feeds.conf.default 已含 src-git rtl9617c_toys），
+# 无需在此拉取源码；config 里启用后在「状态 → 概览」的 DHCP 租约表追加列。
+# 依赖 luci-mod-status / rpcd-mod-ucode / ucode-mod-fs 由包 Makefile 自动带入。
+
 # ---------------------------------------------------------
 # 校验：默认开启的第三方包必须拉到 / 已就绪，否则 defconfig 会静默剔除
 # ---------------------------------------------------------
@@ -316,8 +371,8 @@ for d in luci-theme-maofan luci-app-maofan maofan-data maofan-stun; do
   fi
 done
 
-# 参考 ZWRT-Build 新增的第三方包：Makefile 与关键源码文件必须存在
-for d in luci-app-prism luci-app-lumen luci-theme-vantage luci-app-vantage luci-theme-carbon; do
+# 参考 ZWRT-Build / 参考 rtl9617c-immortalwrt-ci 新增的第三方包：Makefile 与关键源码文件必须存在
+for d in luci-app-prism luci-app-lumen luci-theme-vantage luci-app-vantage luci-theme-carbon mosdns luci-app-mosdns geo2txt; do
   if [ ! -f "$PKG_DIR/$d/Makefile" ]; then
     echo "::error::$PKG_DIR/$d/Makefile 缺失，config 里对应 =y 会被 defconfig 静默剔除"
     exit 1
@@ -328,7 +383,11 @@ for f in \
   "$PKG_DIR/luci-app-lumen/src/lumend.c" \
   "$PKG_DIR/luci-theme-vantage/htdocs/luci-static/vantage" \
   "$PKG_DIR/luci-app-vantage/htdocs/luci-static/resources/view/vantage/overview.js" \
-  "$PKG_DIR/luci-theme-carbon/htdocs/luci-static/carbon"; do
+  "$PKG_DIR/luci-theme-carbon/htdocs/luci-static/carbon" \
+  "$PKG_DIR/mosdns/patches" \
+  "$PKG_DIR/luci-app-mosdns/root/etc/init.d/mosdns" \
+  "$PKG_DIR/luci-app-mosdns/root/usr/share/mosdns/mosdns.uc" \
+  "$PKG_DIR/luci-app-mosdns/htdocs/luci-static/resources/view/mosdns/basic.js"; do
   if [ ! -e "$f" ]; then
     echo "::error::关键文件缺失: $f"
     exit 1

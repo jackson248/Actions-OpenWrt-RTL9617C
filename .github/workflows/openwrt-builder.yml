@@ -176,6 +176,12 @@ jobs:
       run: |
         cd openwrt
         ./scripts/feeds update -a
+        # 防撞车：mosdns / luci-app-mosdns 已由 diy-part1.sh 以锁定 commit 拆到
+        # package/custom/（sbwml/luci-app-mosdns @ v5）；默认官方 feed 不含这两个包，
+        # 若切换到含同名包的源码（如 immortalwrt/packages），删掉 feed 内目录避免重名冲突。
+        # 注意：v2ray-geodata 保留官方 feed 版本（提供 v2ray-geoip / v2ray-geosite），
+        # 不要删除，也不需要换 sbwml 版。
+        rm -rf feeds/packages/net/mosdns feeds/luci/applications/luci-app-mosdns
         # crysister/rtl9617c-packages 以 git submodule 聚合 10 个子仓库，确保递归拉齐
         if [ -f feeds/rtl9617c/.gitmodules ]; then
           (cd feeds/rtl9617c && git submodule update --init --recursive)
@@ -417,7 +423,9 @@ jobs:
     #   每行一个包名；`!name` 表示必须**不**启用；# 开头为注释。
     # 本仓库保留 RTL9617C 原生硬件栈 + MaoFan 默认主题 + UPnP / filebrowser /
     # FTTR / IPK-APK 安装器，并参考 cheneylaw/ZWRT-Build 编入 Prism / Lumen /
-    # EasyTier / natmap / ttyd 与 Vantage / Carbon 可选主题；
+    # EasyTier / natmap / ttyd 与 Vantage / Carbon 可选主题，参考
+    # yangyhua/rtl9617c-immortalwrt-ci 编入 mosDNS（luci-app-mosdns）与
+    # 终端流量统计（luci-app-rtl9617c-client-stats）；
     # frpc / zerotier / homeproxy / gecoosac / Squishy Bird / Argon / easytier-noweb
     # 仍移除，并在清单里用 ! 前缀硬性禁止回流。
     # =========================================================
