@@ -239,7 +239,16 @@ jobs:
           done < configs/release.config
         fi
 
-        [ -e files ] && mv files openwrt/files
+        # 合并本仓库 files/ 覆盖层到 openwrt/files：
+        # 不能直接 `mv files openwrt/files` —— 若所选源码仓库顶层已有 files/ 目录
+        # （如 crysister/rtl9617c-immortalwrt 的 files/www/iptv.m3u8），mv 会把目录
+        # 塞进 openwrt/files/files，导致 /etc/uci-defaults 覆盖层与 IPTV 列表丢失，
+        # diy-part2.sh 随后报「files/etc/uci-defaults/99-luci-theme-maofan 不存在」。
+        # 用 cp -a 合并，两边文件都保留，同名文件以本仓库为准。
+        if [ -d files ]; then
+          mkdir -p openwrt/files
+          cp -a files/. openwrt/files/
+        fi
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"
