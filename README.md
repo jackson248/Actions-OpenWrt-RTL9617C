@@ -2,7 +2,9 @@
 
 用 GitHub Actions 在线编译 **Realtek RTL9617C（Taurus）** 10G-PON 光猫的原生 OpenWrt 固件（Linux 6.18），机型锁定为 **`tianyi_tyfza1_2p5g_asic`（天邑 TYFZA1 2.5G ASIC / UMM1001M）**。固件使用 **MaoFan（猫点饭）主题与家庭网络仪表盘**，保留 **UPnP、FTTR 套件、IPK/APK 安装器、filebrowser** 四个附加插件；参考 [`cheneylaw/ZWRT-Build`](https://github.com/cheneylaw/ZWRT-Build) 编入 **Prism / Lumen / EasyTier（代理网关）、natmap（端口映射）、ttyd（Web 终端）** 与 **Vantage、Carbon 两个可选主题**（默认主题仍为 MaoFan）；并参考 [`yangyhua/rtl9617c-immortalwrt-ci`](https://github.com/yangyhua/rtl9617c-immortalwrt-ci) 编入 **mosDNS（`luci-app-mosdns`）** 与 **终端流量统计（`luci-app-rtl9617c-client-stats`）**。
 
-本仓库 fork 自 [`dhxdltx/Actions-OpenWrt-RTL9617C`](https://github.com/dhxdltx/Actions-OpenWrt-RTL9617C)，源码、feeds 与机型定义来自上游 [`lyq1996/rtl9617c-openwrt`](https://github.com/lyq1996/rtl9617c-openwrt)（默认分支 `refactor`，已内置 [`crysister/rtl9617c-packages`](https://github.com/crysister/rtl9617c-packages) 聚合源），同时兼容切换至 [`crysister/rtl9617c-immortalwrt`](https://github.com/crysister/rtl9617c-immortalwrt)。
+本仓库 fork 自 [`dhxdltx/Actions-OpenWrt-RTL9617C`](https://github.com/dhxdltx/Actions-OpenWrt-RTL9617C)，默认源码为上游 [`crysister/rtl9617c-immortalwrt`](https://github.com/crysister/rtl9617c-immortalwrt)（分支 `master`，ImmortalWrt 树），同时兼容切换至 [`lyq1996/rtl9617c-openwrt`](https://github.com/lyq1996/rtl9617c-openwrt)（分支 `refactor`，原生 OpenWrt 树，已内置 [`crysister/rtl9617c-packages`](https://github.com/crysister/rtl9617c-packages) 聚合源）。
+
+> **2026-12-22 / 12-24 上游变动适配**：两棵上游源码树均已将 `target/linux/rtl9617c` 更名为 `target/linux/taurus`（`BOARD:=taurus`、`SUBTARGETS:=generic`），设备名 `tianyi_tyfza1_2p5g_asic` 保持不变。本仓库配置同步改为 `CONFIG_TARGET_taurus=y` / `CONFIG_TARGET_taurus_generic=y`，且 workflow 会在构建时**从源码动态探测** `BOARD` / `SUBTARGET` 并核对 `define Device/<profile>`，因此无论上游用 `taurus` 还是 `rtl9617c`，都能自动锁定目标与设备，不会再出现「设备没被选中」。
 
 一共三个 workflow，各管一件事：
 
@@ -22,9 +24,9 @@
 
 1. 打开本仓库的 **Actions** 页面，左侧选 **RTL9617C OpenWrt Builder**
 2. 点 **Run workflow**，核对参数（默认分支 `main`）：
-   - **source**：默认 `lyq1996/rtl9617c-openwrt`（也可选 `crysister/rtl9617c-immortalwrt` 或 `fork`）
-   - **branch**：默认 `auto`，**按 `source` 自动切换**（`lyq1996` → `refactor`，`crysister` → `master`），无需手动修改；需要编指定分支时才手填覆盖
-   - **soc**：`rtl9617c`
+   - **source**：默认 `crysister/rtl9617c-immortalwrt`（也可选 `lyq1996/rtl9617c-openwrt` 或 `fork`）
+   - **branch**：默认 `auto`，**按 `source` 自动切换**（`crysister` → `master`，`lyq1996` → `refactor`），无需手动修改；需要编指定分支时才手填覆盖
+   - **soc**：`rtl9617c`（可选 `taurus`；两者等效，实际 target BOARD 由源码动态探测）
    - **profile**：已锁定为 `tianyi_tyfza1_2p5g_asic`（下拉仅此一项）
    - **profile_custom**：留空即可；填了会覆盖上面的选择（`ALLOWED` 校验只放行 `tianyi_tyfza1_2p5g_asic`）
    - **config_file**：`auto`（自动加载 `configs/rtl9617c.config`）
@@ -36,7 +38,7 @@
 1. Actions 页面左侧选 **Toolchain Builder**
 2. 点 **Run workflow**（在默认分支 `main` 上运行，缓存可被全仓库所有分支共享）：
    - **source / branch**：与固件构建保持一致（`branch` 保持 `auto` 即可按 `source` 自动匹配）
-   - **soc**：`rtl9617c`
+   - **soc**：`rtl9617c`（可选 `taurus`）
    - **force_rebuild**：`false`（默认）= 已有缓存则跳过；`true` = 强制重编
 3. 编完缓存就存好了，之后跑 **RTL9617C OpenWrt Builder** 会自动命中
 
@@ -48,7 +50,7 @@
 |---|---|---|
 | `tianyi_tyfza1_2p5g_asic` | 天邑 Tianyi TYFZA1 (2.5G ASIC) | 10G PON + 2.5G 口 + **Wi-Fi 6 WFO 硬件加速**（`wpad-mbedtls`、`kmod-rtw89-8852ce`、`kmod-rtw89-8192xbe`、`kmod-rtl9617c-wfo` 由 `image/Makefile` 的 `DEVICE_PACKAGES` 自动并入）+ **原生 ARM64 FXS 电话口与 H.248 语音网关**（本配置统一启用 `kmod-rtl9617c-fxs`、`rtl9617c-fxs-tools`、`luci-app-rtl9617c-fxs`、`rtl9617c-fxs-h248` 及中文包） |
 
-构建采用 `rtl9617c/generic` + `PER_DEVICE_ROOTFS=y` + `MULTI_PROFILE=y`，只勾选 `tianyi_tyfza1_2p5g_asic` 单台设备；workflow 会硬校验机型选择，避免误编其他机型或漏掉设备专属驱动包。
+构建采用 `taurus/generic`（上游更名前为 `rtl9617c/generic`，由 workflow 自动探测）+ `PER_DEVICE_ROOTFS=y` + `MULTI_PROFILE=y`，只勾选 `tianyi_tyfza1_2p5g_asic` 单台设备；workflow 会硬校验机型选择，避免误编其他机型或漏掉设备专属驱动包。
 
 ---
 

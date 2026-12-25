@@ -37,12 +37,15 @@ echo "=========================================="
 # net/conntrack-tools 只产出 conntrack / conntrackd，没有名为 conntrack-tools 的包，
 # 在 PER_DEVICE_ROOTFS=y 下会导致最后 apk 组装 rootfs 报 "conntrack-tools (no such package)"。
 # ---------------------------------------------------------
-IMG_MK="target/linux/rtl9617c/image/Makefile"
-if [ -f "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
+IMG_MK=""
+for d in target/linux/taurus target/linux/rtl9617c; do
+  if [ -f "$d/image/Makefile" ]; then IMG_MK="$d/image/Makefile"; break; fi
+done
+if [ -n "$IMG_MK" ] && grep -qw 'conntrack-tools' "$IMG_MK"; then
   sed -i 's/\bconntrack-tools\b/conntrack/g' "$IMG_MK"
   echo "✅ 已修正 $IMG_MK 中的 conntrack-tools -> conntrack"
 else
-  echo "ℹ️ 无需修正 $IMG_MK（不存在 conntrack-tools 或由上游官方源码提供）"
+  echo "ℹ️ 无需修正 image/Makefile（上游已更名 target 或已修复 conntrack-tools）"
 fi
 
 PKG_DIR="package/custom"

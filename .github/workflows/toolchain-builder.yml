@@ -23,23 +23,24 @@ on:
       source:
         description: '编译源码仓库'
         required: true
-        default: 'lyq1996/rtl9617c-openwrt'
+        default: 'crysister/rtl9617c-immortalwrt'
         type: choice
         options:
-          - lyq1996/rtl9617c-openwrt
           - crysister/rtl9617c-immortalwrt
+          - lyq1996/rtl9617c-openwrt
           - fork
       branch:
-        description: '源码分支（auto=按 source 自动匹配：lyq1996→refactor，crysister→master；也可手填覆盖）'
+        description: '源码分支（auto=按 source 自动匹配：crysister→master，lyq1996→refactor；也可手填覆盖）'
         required: false
         default: 'auto'
       soc:
-        description: 'SoC 平台'
+        description: 'SoC 平台（配置名沿用 rtl9617c，实际 target BOARD 由源码动态探测）'
         required: true
         default: 'rtl9617c'
         type: choice
         options:
           - rtl9617c
+          - taurus
       force_rebuild:
         description: '强制重编（忽略已有缓存）'
         required: true
@@ -55,9 +56,9 @@ permissions:
   contents: read
 
 env:
-  # 默认走 lyq1996/rtl9617c-openwrt；crysister 为 ImmortalWrt 树；fork 指你自己的镜像
-  REPO_URL: ${{ github.event.inputs.source == 'fork' && 'https://github.com/jsntit/rtl9617c-openwrt' || (github.event.inputs.source == 'crysister/rtl9617c-immortalwrt' && 'https://github.com/crysister/rtl9617c-immortalwrt' || 'https://github.com/lyq1996/rtl9617c-openwrt') }}
-  REPO_BRANCH: ${{ (github.event.inputs.branch && github.event.inputs.branch != 'auto') && github.event.inputs.branch || (github.event.inputs.source == 'crysister/rtl9617c-immortalwrt' && 'master' || 'refactor') }}
+  # 默认走 crysister/rtl9617c-immortalwrt（ImmortalWrt 树）；显式选 lyq1996 走原生树；fork 指你自己的镜像
+  REPO_URL: ${{ github.event.inputs.source == 'fork' && 'https://github.com/jsntit/rtl9617c-openwrt' || (github.event.inputs.source == 'lyq1996/rtl9617c-openwrt' && 'https://github.com/lyq1996/rtl9617c-openwrt' || 'https://github.com/crysister/rtl9617c-immortalwrt') }}
+  REPO_BRANCH: ${{ (github.event.inputs.branch && github.event.inputs.branch != 'auto') && github.event.inputs.branch || (github.event.inputs.source == 'lyq1996/rtl9617c-openwrt' && 'refactor' || 'master') }}
   SOC: ${{ github.event.inputs.soc || 'rtl9617c' }}
   FORCE_REBUILD: ${{ github.event.inputs.force_rebuild || 'false' }}
   TZ: Asia/Shanghai
@@ -87,11 +88,11 @@ jobs:
         echo "Runner  : $(lsb_release -ds 2>/dev/null || echo unknown)"
         echo "=========================================="
         case "${SOC}" in
-          rtl9617c) ;;
+          rtl9617c|taurus) ;;
           *) echo "::error::不支持的 SoC: ${SOC}"; exit 1 ;;
         esac
-        if [ ! -e "configs/${SOC}.config" ]; then
-          echo "::error::找不到 configs/${SOC}.config —— 无法确定 GCC 版本"
+        if [ ! -e "configs/${SOC}.config" ] && [ ! -e "configs/rtl9617c.config" ]; then
+          echo "::error::找不到 configs/${SOC}.config 或 configs/rtl9617c.config —— 无法确定 GCC 版本"
           exit 1
         fi
 
@@ -136,8 +137,10 @@ jobs:
     - name: 载入基准配置
       run: |
         cd /workdir/openwrt
-        cp "$GITHUB_WORKSPACE/configs/${SOC}.config" .config
-        echo "✅ 已载入 configs/${SOC}.config"
+        CFG="configs/${SOC}.config"
+        [ -e "$GITHUB_WORKSPACE/$CFG" ] || CFG="configs/rtl9617c.config"
+        cp "$GITHUB_WORKSPACE/$CFG" .config
+        echo "✅ 已载入 $CFG"
         make defconfig
         echo "--- 工具链参数 ---"
         grep -E "^CONFIG_(GCC_VERSION|BINUTILS_VERSION|LIBC|TARGET_SUFFIX|ARCH|CPU_TYPE)=" .config
